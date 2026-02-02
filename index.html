@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>派克導師提示器 - 粵語格式版</title>
+    <title>派克導師及助教提示器</title>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
     <style>
         :root { --primary: #2c3e50; --accent: #3498db; --success: #27ae60; }
@@ -19,12 +19,13 @@
         .tutor-content { padding: 20px; white-space: pre-wrap; background: #f9f9f9; font-size: 15px; border-top: 1px solid #eee; color: #2c3e50; }
         .copy-btn { background: var(--success); color: white; border: none; padding: 6px 15px; border-radius: 4px; cursor: pointer; font-weight: bold; }
         .copy-btn:hover { background: #219150; }
+        .badge { background: #e74c3c; color: white; padding: 2px 8px; border-radius: 10px; font-size: 12px; margin-left: 5px; }
     </style>
 </head>
 <body>
 
 <div class="container">
-    <h1>派克導師提示器</h1>
+    <h1>派克導師及助教提示器</h1>
     <div class="controls">
         <label>選擇星期一日期：</label>
         <input type="date" id="targetDate">
@@ -41,7 +42,6 @@
         document.getElementById('targetDate').valueAsDate = new Date();
     };
 
-    // 專門解析 "2026年2月2日" 格式
     function parseChineseDate(dateStr) {
         if (!dateStr) return null;
         const matches = dateStr.match(/\d+/g);
@@ -81,24 +81,29 @@
         endDate.setDate(endDate.getDate() + 7);
         endDate.setHours(23,59,59,999);
 
-        const tutorGroups = {};
+        const personGroups = {}; // 改名為 personGroups，包含導師與助教
         let count = 0;
 
         rows.forEach((row, idx) => {
             if (idx === 0 || row.length < 7) return;
 
             const dateObj = parseChineseDate(row[3]); // D行
-            const tutorName = row[6] ? row[6].trim() : ""; // G行
+            const rawNames = row[6] ? row[6].trim() : ""; // G行
 
-            if (dateObj && tutorName && dateObj >= baseDate && dateObj <= endDate) {
-                if (!tutorGroups[tutorName]) tutorGroups[tutorName] = [];
-                tutorGroups[tutorName].push({
-                    school: row[0], // A
-                    course: row[1], // B
-                    date: row[3],   // D
-                    day: row[4],    // E
-                    time: row[5],   // F
-                    ts: dateObj.getTime()
+            if (dateObj && rawNames && dateObj >= baseDate && dateObj <= endDate) {
+                // 重點：支援使用 / 或 , 或 空格 或 中文頓號 分隔多個名字
+                const names = rawNames.split(/[\/,，\s、]+/).filter(n => n.length > 0);
+
+                names.forEach(name => {
+                    if (!personGroups[name]) personGroups[name] = [];
+                    personGroups[name].push({
+                        school: row[0], // A
+                        course: row[1], // B
+                        date: row[3],   // D
+                        day: row[4],    // E
+                        time: row[5],   // F
+                        ts: dateObj.getTime()
+                    });
                 });
                 count++;
             }
@@ -109,25 +114,23 @@
             return;
         }
 
-        status.innerText = `✅ 已為 ${Object.keys(tutorGroups).length} 位導師生成訊息！`;
+        status.innerText = `✅ 已為 ${Object.keys(personGroups).length} 位人員生成訊息！`;
 
-        Object.keys(tutorGroups).sort().forEach(tutor => {
-            const lessons = tutorGroups[tutor].sort((a,b) => a.ts - b.ts);
+        Object.keys(personGroups).sort().forEach(name => {
+            const lessons = personGroups[name].sort((a,b) => a.ts - b.ts);
             
             let lessonList = "";
             lessons.forEach(l => {
-                // 格式：D行＝日期（E行＝星期）F行＝上課時間：A行=學校（B行＝課程）
                 lessonList += `${l.date}（${l.day}）${l.time}：${l.school}（${l.course}）\n`;
             });
 
-            // 完整格式組裝
-            const finalMsg = `${tutor}，想提提你，以下係你今個星期要上堂嘅時間：\n${lessonList}\n請預早最少10分鐘到達學校，如有任何關於課堂問題，請儘早同我講！另亦提醒你記得填埋導師進度表，thanks!!!`;
+            const finalMsg = `${name}，想提提你，以下係你今個星期要上堂嘅時間：\n${lessonList}\n請預早最少10分鐘到達學校，如有任何關於課堂問題，請儘早同我講！另亦提醒你記得填埋導師進度表，thanks!!!`;
 
             const card = document.createElement('div');
             card.className = 'tutor-card';
             card.innerHTML = `
                 <div class="tutor-header">
-                    <span>導師：${tutor}</span>
+                    <span>導師/助教：${name}</span>
                     <button class="copy-btn" onclick="copyText(this, \`${finalMsg.replace(/`/g, '\\`').replace(/\$/g, '\\$')}\`)">複製 WhatsApp 訊息</button>
                 </div>
                 <div class="tutor-content">${finalMsg}</div>
