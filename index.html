@@ -3,21 +3,22 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>派克導師提示器 - 穩定版</title>
+    <title>派克導師提示器 - 粵語格式版</title>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
     <style>
         :root { --primary: #2c3e50; --accent: #3498db; --success: #27ae60; }
-        body { font-family: "Microsoft JhengHei", sans-serif; background: #f4f7f6; padding: 20px; }
+        body { font-family: "Microsoft JhengHei", sans-serif; background: #f4f7f6; padding: 20px; line-height: 1.6; }
         .container { max-width: 850px; margin: 0 auto; background: white; padding: 30px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); }
         h1 { text-align: center; color: var(--primary); }
-        .controls { background: #ebf5fb; padding: 20px; border-radius: 10px; text-align: center; margin-bottom: 25px; }
+        .controls { background: #ebf5fb; padding: 20px; border-radius: 10px; text-align: center; margin-bottom: 25px; border: 1px solid #d6eaf8; }
         input[type="date"] { padding: 8px; border-radius: 4px; border: 1px solid #ccc; font-size: 16px; }
         .btn-main { background: var(--accent); color: white; border: none; padding: 10px 25px; border-radius: 5px; cursor: pointer; font-size: 16px; font-weight: bold; margin-left: 10px; }
         .status { text-align: center; margin: 15px 0; font-weight: bold; color: #e67e22; }
-        .tutor-card { border: 1px solid #ddd; margin-bottom: 20px; border-radius: 8px; background: #fff; }
+        .tutor-card { border: 1px solid #ddd; margin-bottom: 25px; border-radius: 8px; background: #fff; overflow: hidden; }
         .tutor-header { background: var(--primary); color: white; padding: 12px 15px; display: flex; justify-content: space-between; align-items: center; }
-        .tutor-content { padding: 15px; white-space: pre-wrap; background: #f9f9f9; font-size: 15px; line-height: 1.6; border-top: 1px solid #eee; }
-        .copy-btn { background: var(--success); color: white; border: none; padding: 6px 12px; border-radius: 4px; cursor: pointer; }
+        .tutor-content { padding: 20px; white-space: pre-wrap; background: #f9f9f9; font-size: 15px; border-top: 1px solid #eee; color: #2c3e50; }
+        .copy-btn { background: var(--success); color: white; border: none; padding: 6px 15px; border-radius: 4px; cursor: pointer; font-weight: bold; }
+        .copy-btn:hover { background: #219150; }
     </style>
 </head>
 <body>
@@ -25,9 +26,9 @@
 <div class="container">
     <h1>派克導師提示器</h1>
     <div class="controls">
-        <label>選擇開始日期：</label>
+        <label>選擇星期一日期：</label>
         <input type="date" id="targetDate">
-        <button class="btn-main" onclick="startGeneration()">生成提示語</button>
+        <button class="btn-main" onclick="startGeneration()">生成 WhatsApp 訊息</button>
     </div>
     <div id="status" class="status"></div>
     <div id="output"></div>
@@ -40,24 +41,15 @@
         document.getElementById('targetDate').valueAsDate = new Date();
     };
 
-    // 專門解析 "2026年2月2日" 格式的函數
+    // 專門解析 "2026年2月2日" 格式
     function parseChineseDate(dateStr) {
         if (!dateStr) return null;
-        try {
-            // 提取數字部分 [2026, 2, 2]
-            const matches = dateStr.match(/\d+/g);
-            if (matches && matches.length >= 3) {
-                const year = parseInt(matches[0]);
-                const month = parseInt(matches[1]) - 1; // JS 月份從 0 開始
-                const day = parseInt(matches[2]);
-                return new Date(year, month, day);
-            }
-            // 如果提取失敗，試試原生解析
-            const d = new Date(dateStr);
-            return isNaN(d.getTime()) ? null : d;
-        } catch(e) {
-            return null;
+        const matches = dateStr.match(/\d+/g);
+        if (matches && matches.length >= 3) {
+            return new Date(parseInt(matches[0]), parseInt(matches[1]) - 1, parseInt(matches[2]));
         }
+        const d = new Date(dateStr);
+        return isNaN(d.getTime()) ? null : d;
     }
 
     async function startGeneration() {
@@ -72,12 +64,9 @@
             download: true,
             header: false,
             skipEmptyLines: true,
-            complete: (results) => {
-                processData(results.data, selectedDateStr);
-            },
+            complete: (results) => processData(results.data, selectedDateStr),
             error: (err) => {
-                status.innerText = '讀取失敗。原因可能是瀏覽器 CORS 限制，請嘗試用 Firefox 開啟或上傳至伺服器。';
-                console.error(err);
+                status.innerText = '讀取失敗。請確保已發佈到網路，或嘗試用 Firefox 瀏覽器開啟。';
             }
         });
     }
@@ -88,7 +77,6 @@
 
         const baseDate = new Date(startStr);
         baseDate.setHours(0,0,0,0);
-        
         const endDate = new Date(baseDate);
         endDate.setDate(endDate.getDate() + 7);
         endDate.setHours(23,59,59,999);
@@ -99,49 +87,48 @@
         rows.forEach((row, idx) => {
             if (idx === 0 || row.length < 7) return;
 
-            // D行(索引3) 是日期，G行(索引6) 是導師
-            const dateObj = parseChineseDate(row[3]);
-            const tutorName = row[6] ? row[6].trim() : "";
+            const dateObj = parseChineseDate(row[3]); // D行
+            const tutorName = row[6] ? row[6].trim() : ""; // G行
 
-            if (dateObj && tutorName) {
-                if (dateObj >= baseDate && dateObj <= endDate) {
-                    if (!tutorGroups[tutorName]) tutorGroups[tutorName] = [];
-                    tutorGroups[tutorName].push({
-                        school: row[0],
-                        course: row[1],
-                        lesson: row[2],
-                        date: row[3],
-                        day: row[4],
-                        time: row[5],
-                        ts: dateObj.getTime()
-                    });
-                    count++;
-                }
+            if (dateObj && tutorName && dateObj >= baseDate && dateObj <= endDate) {
+                if (!tutorGroups[tutorName]) tutorGroups[tutorName] = [];
+                tutorGroups[tutorName].push({
+                    school: row[0], // A
+                    course: row[1], // B
+                    date: row[3],   // D
+                    day: row[4],    // E
+                    time: row[5],   // F
+                    ts: dateObj.getTime()
+                });
+                count++;
             }
         });
 
         if (count === 0) {
-            status.innerText = '❌ 找不到 7 天內的課程。請檢查日期是否選對，或 Sheet 內是否有該日期。';
+            status.innerText = '❌ 找不到所選日期後 7 天內的課程。';
             return;
         }
 
-        status.innerText = `✅ 已成功找到 ${count} 堂課程！`;
+        status.innerText = `✅ 已為 ${Object.keys(tutorGroups).length} 位導師生成訊息！`;
 
         Object.keys(tutorGroups).sort().forEach(tutor => {
-            const sortedLessons = tutorGroups[tutor].sort((a,b) => a.ts - b.ts);
-            let msgDetails = "";
-            sortedLessons.forEach(l => {
-                msgDetails += `“${l.date}”, “${l.day}”, ${l.school}、 ${l.course}、${l.lesson}, 上課時間 ${l.time}\n`;
+            const lessons = tutorGroups[tutor].sort((a,b) => a.ts - b.ts);
+            
+            let lessonList = "";
+            lessons.forEach(l => {
+                // 格式：D行＝日期（E行＝星期）F行＝上課時間：A行=學校（B行＝課程）
+                lessonList += `${l.date}（${l.day}）${l.time}：${l.school}（${l.course}）\n`;
             });
 
-            const finalMsg = `你好，${tutor}，以下為本星期需要教授的課程：\n${msgDetails}如有問題，請隨時告知，謝謝！`;
+            // 完整格式組裝
+            const finalMsg = `${tutor}，想提提你，以下係你今個星期要上堂嘅時間：\n${lessonList}\n請預早最少10分鐘到達學校，如有任何關於課堂問題，請儘早同我講！另亦提醒你記得填埋導師進度表，thanks!!!`;
 
             const card = document.createElement('div');
             card.className = 'tutor-card';
             card.innerHTML = `
                 <div class="tutor-header">
                     <span>導師：${tutor}</span>
-                    <button class="copy-btn" onclick="copyText(this, \`${finalMsg.replace(/`/g, '\\`').replace(/\$/g, '\\$')}\`)">複製文字</button>
+                    <button class="copy-btn" onclick="copyText(this, \`${finalMsg.replace(/`/g, '\\`').replace(/\$/g, '\\$')}\`)">複製 WhatsApp 訊息</button>
                 </div>
                 <div class="tutor-content">${finalMsg}</div>
             `;
@@ -159,7 +146,11 @@
         
         const oldTxt = btn.innerText;
         btn.innerText = '✅ 已複製';
-        setTimeout(() => btn.innerText = oldTxt, 2000);
+        btn.style.background = '#1a73e8';
+        setTimeout(() => {
+            btn.innerText = oldTxt;
+            btn.style.background = '#27ae60';
+        }, 1500);
     }
 </script>
 
